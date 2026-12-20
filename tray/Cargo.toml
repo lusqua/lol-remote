@@ -1,0 +1,36 @@
+[package]
+name = "lolremote"
+version = "0.1.0"
+edition = "2021"
+description = "Tray icon for LoL Remote"
+license = "MIT"
+build = "build.rs"
+
+[[bin]]
+name = "LoLRemote"
+path = "src/main.rs"
+
+[dependencies.windows-sys]
+version = "0.59"
+features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_System_JobObjects",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[build-dependencies]
+winresource = "0.1"

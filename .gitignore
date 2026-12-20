@@ -1,0 +1,9 @@
+# local config (holds the PIN and the session secret)
+config.json
+server.log
+
+# build
+tray/target/
+/LoLRemote.exe
+node_modules/
+*.zip

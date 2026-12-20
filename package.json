@@ -1,0 +1,14 @@
+{
+  "name": "lol-remote",
+  "version": "0.1.0",
+  "description": "Control the League of Legends client from your phone: accept matches, ban, pick champions, summoner spells and runes.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "icon": "node scripts/make-icon.js",
+    "build:tray": "cargo build --release --manifest-path tray/Cargo.toml"
+  },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "keywords": ["league-of-legends", "lcu", "remote", "champ-select"]
+}
