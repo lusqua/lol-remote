@@ -240,7 +240,20 @@ const server = http.createServer(async (req, res) => {
         assetCache.set(target, { buf: r.buf, type });
         return send(res, 200, r.buf, { 'Content-Type': type, 'Cache-Control': 'private, max-age=604800' });
       }
-      if (req.method !== 'GET') stateCache.at = 0;
+      if (req.method !== 'GET') {
+        stateCache.at = 0;
+        // log every write so failures can be diagnosed from server.log
+        console.log(new Date().toISOString(), req.method, target, body && body.length ? body.toString('utf8').slice(0, 200) : '', '->', r.status, r.buf.toString('utf8').slice(0, 300));
+        // the LCU replies 204 to champ select writes even when it ignores them: log what actually happened
+        const m = /^\/lol-champ-select\/v1\/session\/actions\/(\d+)/.exec(target);
+        if (m) {
+          setTimeout(async () => {
+            const ss = await lcuJson('GET', '/lol-champ-select/v1/session');
+            const a = ss && (ss.actions || []).flat().find((x) => String(x.id) === m[1]);
+            console.log(new Date().toISOString(), '  action', m[1], 'is now', JSON.stringify(a || null), 'phase', ss && ss.timer && ss.timer.phase);
+          }, 700);
+        }
+      }
       if (r.status === 204) { res.writeHead(204); return res.end(); }
       return send(res, r.status, r.buf, { 'Content-Type': type });
     }

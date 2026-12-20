@@ -59,13 +59,13 @@ nav button.on{color:var(--gold);box-shadow:inset 0 2px 0 var(--gold)}
 #spells{display:flex;gap:10px;padding:0 14px 10px;align-items:center}
 #spells button{padding:4px;width:52px;height:52px;border-radius:12px;background:var(--card2) center/cover;border:1px solid var(--line)}
 #search{width:calc(100% - 28px);margin:0 14px 10px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px;padding:0 14px 110px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px;padding:0 14px 30px}
 .ch{padding:0;background:none;border-radius:10px;font-size:10px;font-weight:500;color:var(--mut);overflow:hidden}
 .ch img{width:100%;aspect-ratio:1;border-radius:10px;display:block;border:2px solid transparent;background:var(--card2)}
 .ch span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:2px}
 .ch.off{opacity:.22;pointer-events:none}.ch.sel img{border-color:var(--gold)}.ch.sel{color:var(--gold)}.ch.hide{display:none}
-#lockBar{position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom));padding:10px 14px;background:linear-gradient(transparent,var(--bg) 35%);display:none;z-index:6}
-#lockBar.on{display:block}#lock{width:100%;font-size:18px;padding:18px}
+#lockBar{display:none;margin-top:8px}
+#lockBar.on{display:block}#lock{width:100%;font-size:18px;padding:16px}
 /* runes */
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
 .chip{white-space:nowrap;padding:10px 14px;border-radius:20px;background:var(--card2);border:1px solid var(--line);font-weight:500;font-size:14px}
@@ -132,7 +132,7 @@ nav button.on{color:var(--gold);box-shadow:inset 0 2px 0 var(--gold)}
     </section>
 
     <section class="view" id="cs">
-      <div id="csTop"><div id="csHead"><div id="csMsg"></div><div id="csTime"></div></div><div id="swapBar"></div></div>
+      <div id="csTop"><div id="csHead"><div id="csMsg"></div><div id="csTime"></div></div><div id="swapBar"></div><div id="lockBar"><button class="pri" id="lock"></button></div></div>
       <div id="teams"></div>
       <div id="spells"><span class="lbl">Spells</span><button id="sp1"></button><button id="sp2"></button><span style="flex:1"></span><button class="ghost small" id="goRunes" style="padding:10px 12px">Runes ›</button></div>
       <input id="search" type="search" placeholder="Search champion" autocomplete="off">
@@ -154,7 +154,6 @@ nav button.on{color:var(--gold);box-shadow:inset 0 2px 0 var(--gold)}
       <button class="pri" id="saveRunes" style="width:100%;margin:12px 0 30px">Save runes</button>
     </section>
   </main>
-  <div id="lockBar"><button class="pri" id="lock"></button></div>
   <nav><button id="tabMatch" class="on">Match</button><button id="tabRunes">Runes</button></nav>
 </div>
 
@@ -211,7 +210,7 @@ async function loadData() {
       lcu('GET', '/lol-perks/v1/perks'),
       lcu('GET', '/lol-perks/v1/styles'),
     ]);
-    const list = champs.filter((c) => c.id > 0).sort((a, b) => a.name.localeCompare(b.name));
+    const list = champs.filter((c) => c.id > 0 && c.id < 10000) // higher ids are mode-specific duplicates.sort((a, b) => a.name.localeCompare(b.name));
     DATA = {
       champs: list, champ: Object.fromEntries(list.map((c) => [c.id, c])),
       spells, spell: Object.fromEntries(spells.map((s) => [s.id, s])),
@@ -376,18 +375,36 @@ $('#grid').onclick = (e) => {
   renderCS();
   lcu('PATCH', '/lol-champ-select/v1/session/actions/' + i.target.id, { championId: champ }).catch((err) => toast(err.message));
 };
+// Lock in the ban/pick. The LCU accepts this in more than one way depending on the
+// client version and phase, so try each until one works.
+async function lockIn(id, champ) {
+  const base = '/lol-champ-select/v1/session/actions/' + id;
+  const ways = [
+    () => lcu('PATCH', base, { championId: champ, completed: true }),
+    async () => { await lcu('PATCH', base, { championId: champ }); await lcu('POST', base + '/complete'); },
+    () => lcu('POST', base + '/complete'),
+  ];
+  let last;
+  for (const way of ways) {
+    try { await way(); } catch (e) { last = e; if (e.message === 'auth') throw e; }
+    // the client answers "ok" even when it drops the request, so check the real state
+    for (let n = 0; n < 5; n++) {
+      await new Promise((r) => setTimeout(r, 350));
+      const s = await api('GET', '/api/state');
+      const a = s.session && (s.session.actions || []).flat().find((x) => x.id === id);
+      if (!a || a.completed) return;
+    }
+  }
+  throw last || new Error('The client did not confirm the action');
+}
 $('#lock').onclick = async () => {
   const i = csInfo(); if (!i || !i.active || !i.sel) return;
-  const id = i.active.id, champ = i.sel;
+  const id = i.active.id, champ = i.sel, isBan = i.active.type === 'ban';
   $('#lock').disabled = true;
-  await act(async () => {
-    try {
-      await lcu('PATCH', '/lol-champ-select/v1/session/actions/' + id, { championId: champ });
-      await lcu('POST', '/lol-champ-select/v1/session/actions/' + id + '/complete');
-    } catch (e1) {
-      await lcu('PATCH', '/lol-champ-select/v1/session/actions/' + id, { championId: champ, completed: true });
-    }
-  }, (i.active.type === 'ban' ? 'Banned: ' : 'Locked in: ') + champName(champ));
+  $('#lock').textContent = isBan ? 'Banning…' : 'Locking in…';
+  cs.locking = true;
+  await act(() => lockIn(id, champ), (isBan ? 'Banned: ' : 'Locked in: ') + champName(champ));
+  cs.locking = false;
 };
 
 function renderCS() {
@@ -444,7 +461,7 @@ function renderCS() {
   }
   const lb = $('#lockBar');
   lb.classList.toggle('on', !!active);
-  if (active) {
+  if (active && !cs.locking) {
     $('#lock').textContent = sel ? (active.type === 'ban' ? 'BAN ' : 'LOCK IN ') + champName(sel).toUpperCase() : active.type === 'ban' ? 'Choose who to ban' : 'Choose a champion';
     $('#lock').disabled = !sel;
     $('#lock').className = active.type === 'ban' ? 'bad' : 'pri';
@@ -455,7 +472,7 @@ function renderCS() {
 const SWAP = {
   pos: { path: 'position-swaps', key: 'positionSwaps', name: 'position' },
   order: { path: 'pick-order-swaps', key: 'pickOrderSwaps', name: 'pick order' },
-  trade: { path: 'trades', key: 'trades', name: 'champion' },
+  trade: { path: 'champion-swaps', key: 'trades', name: 'champion' },
 };
 const swapList = (ss) => Object.entries(SWAP).flatMap(([kind, k]) => (ss[k.key] || []).map((x) => ({ ...x, kind })));
 const swapDo = (kind, id, verb, okMsg) => act(() => lcu('POST', '/lol-champ-select/v1/session/' + SWAP[kind].path + '/' + id + '/' + verb), okMsg);
@@ -512,7 +529,7 @@ $('#sp2').onclick = () => openSpells(1);
 $('#sheet').onclick = (e) => { if (e.target.id === 'sheet') $('#sheet').classList.remove('on'); };
 
 // ---------- runes ----------
-let R = { pages: [], cur: null, draft: null, recs: null, confirmed: false };
+let R = { pages: [], cur: null, draft: null, recs: null };
 const splash = (styleId) => ((DATA.style[styleId] || {}).slots || []).filter((s) => s.type === 'kMixedRegularSplashable');
 const slotsOf = (styleId, type) => ((DATA.style[styleId] || {}).slots || []).filter((s) => s.type === type);
 
@@ -547,7 +564,7 @@ function renderRunes() {
   const champ = i ? i.self.championId || i.self.championPickIntent || i.sel || 0 : 0;
   let rec = '';
   if (champ) {
-    rec = `<div class="sec"><h3>Recommended for ${esc(champName(champ))}</h3>`;
+    rec = `<div class="sec"><h3>Recommended for ${esc(champName(champ))}${R.cur ? ` (tap to overwrite "${esc(R.cur.name)}")` : ''}</h3>`;
     if (!R.recs || R.recs.champ !== champ) rec += `<button class="ghost" id="loadRecs" data-c="${champ}" style="width:100%">Show recommended runes</button>`;
     else rec += R.recs.list.map((p, n) => `<button class="rec" data-n="${n}">` + p.perks.map((id, k) => `<img class="${k === 0 ? 'k' : ''}" src="${img((DATA.perk[id] || {}).iconPath)}" alt="">`).join('') + '</button>').join('') || '<div class="mut small">No recommendations.</div>';
     rec += '</div>';
@@ -605,8 +622,6 @@ $('#pages').onclick = (e) => {
 async function saveRunes() {
   const d = R.draft, p = R.cur;
   if (!draftOk(d) || !p || !p.isEditable) return;
-  if (!R.confirmed && !confirm(`This overwrites the page "${p.name}". Continue?`)) return;
-  R.confirmed = true;
   await act(async () => {
     await lcu('PUT', '/lol-perks/v1/pages/' + p.id, { id: p.id, name: p.name, order: p.order, current: true, primaryStyleId: d.ps, subStyleId: d.ss, selectedPerkIds: draftIds(d) });
     await loadRunes();

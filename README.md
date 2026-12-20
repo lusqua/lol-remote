@@ -79,7 +79,7 @@ Restart the server after editing it.
 
 - Windows only.
 - ARAM and modes without pick/ban: no bench champion swapping, only spells and runes.
-- Saving runes overwrites the selected page (the app asks for confirmation).
+- Saving runes overwrites the selected page (the button names the page it will overwrite).
 - No skin selection.
 
 ## Development
