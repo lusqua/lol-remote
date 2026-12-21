@@ -1,13 +1,14 @@
 // LoL Remote: a tray app that serves a phone-friendly web UI and forwards
 // commands to the League client's local API (LCU). One .exe, no runtime.
 //
-//   config      config.json (port, PIN, session secret, auto accept)
+//   config      config.json (port, PIN, session secret, settings)
 //   logger      server.log
 //   lcu         finding and talking to the League client
 //   state       the aggregated state the phone polls
 //   automation  what runs on its own on the PC (auto accept)
 //   server      the web server: UI files, login, settings, LCU proxy
 //   tray        the tray icon, its menu and the QR code window
+//   update      auto update from the GitHub releases
 #![windows_subsystem = "windows"]
 
 mod automation;
@@ -17,6 +18,7 @@ mod logger;
 mod server;
 mod state;
 mod tray;
+mod update;
 
 use std::time::Duration;
 

@@ -13,6 +13,7 @@ pub struct Config {
     pub secret: String,
     pub auto_accept: bool,
     pub league_path: String,
+    pub auto_update: bool,
 }
 
 impl Default for Config {
@@ -26,6 +27,7 @@ impl Default for Config {
             secret: r[4..].iter().map(|b| format!("{b:02x}")).collect(),
             auto_accept: false,
             league_path: String::new(),
+            auto_update: true,
         }
     }
 }
@@ -33,9 +35,14 @@ impl Default for Config {
 impl Config {
     /// Reads config.json, filling in whatever is missing, and writes it back.
     pub fn load(dir: &Path) -> Config {
-        let cfg = fs::read_to_string(path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let cfg = Config::read(dir);
         Config::save(&cfg, dir);
         cfg
+    }
+
+    /// config.json as it is, without writing anything.
+    pub fn read(dir: &Path) -> Config {
+        fs::read_to_string(path(dir)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
     }
 
     pub fn save(&self, dir: &Path) {

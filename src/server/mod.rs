@@ -125,6 +125,11 @@ impl Server {
         self.ctx.set_auto_accept(on);
     }
 
+    /// A match is being found or set up: not the moment to restart.
+    pub fn busy(&self) -> bool {
+        matches!(self.ctx.current_state()["phase"].as_str(), Some("Matchmaking" | "ReadyCheck" | "ChampSelect"))
+    }
+
     pub fn stop(self) {
         self.ctx.stop.store(true, Ordering::Relaxed);
         for t in self.threads {

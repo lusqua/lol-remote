@@ -1,4 +1,5 @@
-# On a vX.Y.Z tag, builds LoLRemote.exe and attaches a ready-to-use zip.
+# On a vX.Y.Z tag, builds LoLRemote.exe and attaches it to the release:
+# on its own (what the auto update downloads) and in a ready-to-use zip.
 name: release
 on:
   push:
@@ -20,4 +21,6 @@ jobs:
           Compress-Archive dist/lol-remote lol-remote-windows.zip
       - uses: softprops/action-gh-release@v2
         with:
-          files: lol-remote-windows.zip
+          files: |
+            lol-remote-windows.zip
+            target/release/LoLRemote.exe

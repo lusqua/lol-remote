@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 use std::{env, mem, ptr};
 
 use windows_sys::Win32::Foundation::*;
@@ -18,10 +19,14 @@ use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::server::{self, Server};
+use crate::update::{self, Outcome, Updater};
 use crate::{log, logger};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const WM_TRAY: u32 = WM_APP + 1;
+const WM_UPDATE: u32 = WM_APP + 2; // lParam: Box<(Outcome, bool)> from the updater
+const TIMER_RESTART: usize = 2;
+const MUTEX: &str = if cfg!(debug_assertions) { "LoLRemoteTraySingleInstanceDebug" } else { "LoLRemoteTraySingleInstance" };
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
 const ID_QR: usize = 1;
@@ -33,6 +38,7 @@ const ID_RESTART: usize = 6;
 const ID_AUTOSTART: usize = 7;
 const ID_QUIT: usize = 8;
 const ID_AUTOACCEPT: usize = 9;
+const ID_UPDATE: usize = 10;
 
 struct App {
     dir: PathBuf,
@@ -41,6 +47,8 @@ struct App {
     icon_on: HICON,
     icon_off: HICON,
     taskbar_msg: u32,
+    updater: Option<Updater>,
+    update_ready: Option<String>, // version on disk, waiting for a restart
 }
 
 thread_local! { static APP: RefCell<Option<App>> = const { RefCell::new(None) }; }
@@ -125,6 +133,36 @@ impl App {
         qr_window::refresh();
     }
 
+    fn on_update(&mut self, outcome: Outcome, asked: bool) {
+        match outcome {
+            Outcome::Installed(version) => {
+                self.update_ready = Some(version);
+                self.restart_to_update(false);
+            }
+            Outcome::UpToDate if asked => self.tray(NIM_MODIFY, Some(&format!("You have the latest version ({}).", update::VERSION))),
+            Outcome::Failed(e) if asked => self.tray(NIM_MODIFY, Some(&format!("Could not update: {e}"))),
+            Outcome::Disabled if asked => self.tray(NIM_MODIFY, Some("Builds run from the source folder do not update themselves.")),
+            _ => {}
+        }
+    }
+
+    // Restarts into the downloaded version. Unless forced, waits while a
+    // match is being found or set up, trying again every 15 s.
+    fn restart_to_update(&mut self, force: bool) {
+        if !force && self.server.as_ref().is_some_and(Server::busy) {
+            unsafe { SetTimer(self.hwnd, TIMER_RESTART, 15000, None) };
+            return;
+        }
+        unsafe { KillTimer(self.hwnd, TIMER_RESTART) };
+        if let Err(e) = update::relaunch() {
+            log!("could not restart after the update: {e}");
+            return;
+        }
+        self.stop();
+        self.tray(NIM_DELETE, None);
+        std::process::exit(0);
+    }
+
     fn tray(&self, action: u32, balloon: Option<&str>) {
         let mut n: NOTIFYICONDATAW = unsafe { mem::zeroed() };
         n.cbSize = mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -190,7 +228,7 @@ fn copy_text(hwnd: HWND, text: &str) {
 
 unsafe fn show_menu(hwnd: HWND) {
     // build the menu under a short borrow: TrackPopupMenu runs its own message loop
-    let Some(server) = with_app(|a| a.server.as_ref().map(|s| (s.url(), s.pin(), s.port(), s.auto_accept()))) else { return };
+    let Some((server, update_ready)) = with_app(|a| (a.server.as_ref().map(|s| (s.url(), s.pin(), s.port(), s.auto_accept())), a.update_ready.clone())) else { return };
     let running = server.is_some();
     let (url, pin, port, accepting) = server.unwrap_or_default();
     let menu = CreatePopupMenu();
@@ -198,6 +236,7 @@ unsafe fn show_menu(hwnd: HWND) {
         AppendMenuW(menu, flags, id, wide(text).as_ptr());
     };
     let when_running = if running { 0 } else { MF_GRAYED };
+    add(MF_STRING | MF_GRAYED, 0, &format!("LoL Remote {}", update::VERSION));
     add(MF_STRING | MF_GRAYED, 0, if running { "● Running" } else { "○ Stopped" });
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     add(MF_STRING | when_running, ID_QR, "Show QR code");
@@ -210,6 +249,10 @@ unsafe fn show_menu(hwnd: HWND) {
     add(MF_STRING, ID_RESTART, "Restart server");
     let auto = autostart_on();
     add(MF_STRING | if auto { MF_CHECKED } else { 0 }, ID_AUTOSTART, "Start with Windows");
+    match &update_ready {
+        Some(version) => add(MF_STRING, ID_UPDATE, &format!("Restart to update to {version}")),
+        None => add(MF_STRING, ID_UPDATE, "Check for updates"),
+    }
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
     add(MF_STRING, ID_QUIT, "Quit");
 
@@ -239,6 +282,13 @@ unsafe fn show_menu(hwnd: HWND) {
         }
         ID_AUTOACCEPT => set_auto_accept(!accepting),
         ID_AUTOSTART => set_autostart(!auto),
+        ID_UPDATE => {
+            with_app(|a| match (&a.update_ready, &a.updater) {
+                (Some(_), _) => a.restart_to_update(true),
+                (None, Some(updater)) => updater.check_now(),
+                _ => {}
+            });
+        }
         ID_QUIT => {
             DestroyWindow(hwnd);
         }
@@ -254,6 +304,19 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 WM_RBUTTONUP => show_menu(hwnd),
                 _ => {}
             }
+            0
+        }
+        WM_UPDATE => {
+            let (outcome, asked) = *Box::from_raw(lp as *mut (Outcome, bool));
+            with_app(|a| a.on_update(outcome, asked));
+            0
+        }
+        WM_TIMER => {
+            with_app(|a| {
+                if a.update_ready.is_some() {
+                    a.restart_to_update(false)
+                }
+            });
             0
         }
         WM_DESTROY => {
@@ -276,10 +339,21 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 pub fn run(dir: PathBuf) {
     unsafe {
-        CreateMutexW(ptr::null(), 1, wide("LoLRemoteTraySingleInstance").as_ptr());
-        if GetLastError() == ERROR_ALREADY_EXISTS {
-            msgbox("LoL Remote is already open: look for the icon next to the clock.");
-            return;
+        // restarting after an update: the previous version may take a moment to quit
+        let after_update = env::args().any(|a| a == "--after-update");
+        let mut tries = if after_update { 50 } else { 1 };
+        loop {
+            let mutex = CreateMutexW(ptr::null(), 1, wide(MUTEX).as_ptr());
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                break;
+            }
+            CloseHandle(mutex);
+            tries -= 1;
+            if tries == 0 {
+                msgbox("LoL Remote is already open: look for the icon next to the clock.");
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(200));
         }
         logger::init(&dir);
 
@@ -293,6 +367,15 @@ pub fn run(dir: PathBuf) {
         let hwnd = CreateWindowExW(0, class.as_ptr(), wide("LoL Remote").as_ptr(), 0, 0, 0, 0, 0, ptr::null_mut(), ptr::null_mut(), hinst, ptr::null());
         qr_window::register(hinst);
 
+        // the updater works on its own thread and reports here with WM_UPDATE
+        let target = hwnd as isize;
+        let updater = update::spawn(dir.clone(), move |outcome, asked| {
+            let report = Box::into_raw(Box::new((outcome, asked)));
+            if PostMessageW(target as HWND, WM_UPDATE, 0, report as LPARAM) == 0 {
+                drop(Box::from_raw(report));
+            }
+        });
+
         let mut app = App {
             dir,
             server: None,
@@ -300,9 +383,15 @@ pub fn run(dir: PathBuf) {
             icon_on: make_icon((47, 191, 113)),
             icon_off: make_icon((229, 72, 77)),
             taskbar_msg: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
+            updater: Some(updater),
+            update_ready: None,
         };
         app.tray(NIM_ADD, None);
         app.start();
+        if after_update {
+            log!("updated to version {}", update::VERSION);
+            app.tray(NIM_MODIFY, Some(&format!("Updated to version {}.", update::VERSION)));
+        }
         APP.with(|a| *a.borrow_mut() = Some(app));
 
         let mut msg: MSG = mem::zeroed();

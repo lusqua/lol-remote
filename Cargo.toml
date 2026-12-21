@@ -1,6 +1,6 @@
 [package]
 name = "lolremote"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Control the League of Legends client from your phone"
 license = "MIT"

@@ -7,7 +7,7 @@ Accept the match, ban, pick your champion, summoner spells and runes without sit
 
 Queue popped while you were away from the computer? LoL Remote is a tiny server that runs on your PC and opens a page in your phone's browser with everything champion select asks for.
 
-> **Project status:** early release (0.2). Works on Windows; some flows have seen little testing in real matches. If something breaks, please open an issue.
+> **Project status:** early release (0.3). Works on Windows; some flows have seen little testing in real matches. If something breaks, please open an issue.
 
 ## Features
 
@@ -18,6 +18,7 @@ Queue popped while you were away from the computer? LoL Remote is a tiny server 
 - **Summoner spells:** change both spells.
 - **Runes:** switch pages, edit rune by rune, or apply the client's recommended runes for your champion in one tap.
 - **QR code:** click the tray icon and scan the code with your phone: it opens already signed in. The same window has the auto accept switch.
+- **Auto update:** new versions install themselves from the GitHub releases.
 - **Tray icon:** green when running, red when stopped. Menu to copy the address and PIN, restart, and start with Windows.
 
 ## How it works
@@ -65,8 +66,15 @@ A `config.json` is created next to `LoLRemote.exe` on first run:
 | `pin` | random | 6-digit PIN asked on the phone |
 | `autoAccept` | `false` | Accept matches automatically |
 | `leaguePath` | empty | League folder, if it is not at `X:\Riot Games\League of Legends` |
+| `autoUpdate` | `true` | Install new versions automatically |
 
 After editing it, choose **Restart server** in the tray menu.
+
+## Updates
+
+LoL Remote checks the [latest release](../../releases/latest) a few seconds after it starts and every 6 hours. When there is a newer one it downloads the new `LoLRemote.exe`, puts it in place of the current one and restarts, waiting if you are in queue or in champion select. Your settings, PIN and phone sessions are kept.
+
+The tray menu shows the version you are running and has **Check for updates**. Set `autoUpdate` to `false` to only update when you ask.
 
 ## Security
 
@@ -93,6 +101,7 @@ src/
   automation.rs    what runs on its own on the PC (auto accept)
   server/          web server: UI files, login, settings, LCU proxy
   tray/            tray icon, menu and QR code window (plain Win32)
+  update.rs        auto update from the GitHub releases
 ui/                the phone UI: plain HTML, CSS and JS, no build step
 ```
 
