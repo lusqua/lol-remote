@@ -3,7 +3,6 @@ config.json
 server.log
 
 # build
-tray/target/
+/target/
 /LoLRemote.exe
-node_modules/
 *.zip

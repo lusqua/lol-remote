@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>LoL Remote</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <span id="dot"></span>
+    <h1>LoL Remote</h1>
+    <label class="sw">Auto accept <input type="checkbox" id="auto"></label>
+  </header>
+  <main id="main">
+    <section class="view center" id="off"><div class="big">Client not found</div><div class="mut" id="offMsg">Open League of Legends on your PC.</div></section>
+
+    <section class="view center" id="idle">
+      <div class="big">Create lobby</div>
+      <div class="stack" id="queues"></div>
+    </section>
+
+    <section class="view center" id="lobby">
+      <div class="mut small">LOBBY</div><div class="big" id="lobbyQ"></div>
+      <div class="stack">
+        <div class="row" id="posRow"><select id="pos1"></select><select id="pos2"></select></div>
+        <button class="pri" id="btnSearch">Find match</button>
+        <button class="ghost" id="btnLeave">Leave lobby</button>
+        <div class="mut small" id="lobbyNote"></div>
+      </div>
+    </section>
+
+    <section class="view center" id="queue">
+      <div class="mut">Finding match…</div>
+      <div class="timer" id="qTime">0:00</div>
+      <div class="mut small" id="qEst"></div>
+      <div class="stack"><button class="ghost" id="btnCancel">Cancel queue</button></div>
+    </section>
+
+    <section class="view center" id="ready">
+      <div class="big" id="rcMsg">Match found!</div>
+      <div class="stack">
+        <button class="ok" id="accept">ACCEPT</button>
+        <button class="ghost" id="decline">Decline</button>
+      </div>
+    </section>
+
+    <section class="view" id="cs">
+      <div id="csTop"><div id="csHead"><div id="csMsg"></div><div id="csTime"></div></div><div id="swapBar"></div><div id="lockBar"><button class="pri" id="lock"></button></div></div>
+      <div id="teams"></div>
+      <div id="spells"><span class="lbl">Spells</span><button id="sp1"></button><button id="sp2"></button><span style="flex:1"></span><button class="ghost small" id="goRunes" style="padding:10px 12px">Runes ›</button></div>
+      <input id="search" type="search" placeholder="Search champion" autocomplete="off">
+      <div id="grid"></div>
+    </section>
+
+    <section class="view center" id="game"><div class="big" id="gameMsg">Game in progress</div><div class="mut">Good luck!</div></section>
+
+    <section class="view center" id="end">
+      <div class="big">Game over</div>
+      <div class="stack"><button class="pri" id="btnAgain">Play again</button></div>
+    </section>
+
+    <section class="view" id="runes">
+      <div class="chips" id="pages"></div>
+      <div id="recBox"></div>
+      <div id="editor"></div>
+      <div class="rname" id="rname"></div>
+      <button class="pri" id="saveRunes" style="width:100%;margin:12px 0 30px">Save runes</button>
+    </section>
+  </main>
+  <nav><button id="tabMatch" class="on">Match</button><button id="tabRunes">Runes</button></nav>
+</div>
+
+<div id="sheet"><div id="sheetIn"></div></div>
+<div id="toast"></div>
+<div id="login">
+  <div class="big">LoL Remote</div>
+  <div class="mut">Enter the PIN shown on your PC</div>
+  <input id="pin" inputmode="numeric" maxlength="6" autocomplete="off">
+  <button class="pri" id="btnLogin" style="width:220px">Sign in</button>
+  <div class="mut small" id="loginErr"></div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

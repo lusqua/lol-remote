@@ -17,48 +17,47 @@ Queue popped while you were away from the computer? LoL Remote is a tiny server 
 - **Swaps:** request, accept and decline position, pick order and champion swaps.
 - **Summoner spells:** change both spells.
 - **Runes:** switch pages, edit rune by rune, or apply the client's recommended runes for your champion in one tap.
+- **QR code:** click the tray icon and scan the code with your phone: it opens already signed in.
 - **Tray icon:** green when running, red when stopped. Menu to copy the address and PIN, restart, and start with Windows.
 
 ## How it works
 
 ```
-phone (browser) ──HTTP over your LAN──> server.js (on your PC) ──local HTTPS──> League client
+phone (browser) ──HTTP over your LAN──> LoLRemote.exe (on your PC) ──local HTTPS──> League client
 ```
 
-The League client exposes a local API (the LCU), the same one its own UI uses. `server.js` reads the client's `lockfile` to authenticate, serves the page and forwards only the commands it needs. Nothing leaves your network and nothing touches the game itself, only the client.
+The League client exposes a local API (the LCU), the same one its own UI uses. LoL Remote reads the client's `lockfile` to authenticate, serves the page and forwards only the commands it needs. Nothing leaves your network and nothing touches the game itself, only the client.
 
-- `server.js`: Node.js server, **zero dependencies**.
-- `public/index.html`: the UI, plain HTML/CSS/JS in a single file.
-- `tray/`: the tray icon, Rust with plain Win32 (~250 KB exe, ~2 MB of RAM).
+It is a single Rust program: one .exe under 1 MB that uses about 4 MB of RAM, with nothing else to install.
 
 Champion, spell and rune names come from your client, so they show up in your client's language.
 
 ## Install
 
-Requirements: **Windows**, **[Node.js](https://nodejs.org) 18 or newer**, and League of Legends installed.
+Requirements: **Windows** and League of Legends installed.
 
 ### The easy way
 
 1. Download the zip from the [Releases](../../releases) page and extract it.
 2. Run `LoLRemote.exe`. The icon shows up next to the clock.
-3. Click the icon to see the address and the PIN.
-4. Open the address in your phone's browser (on the same Wi-Fi network) and enter the PIN.
+3. Click the icon and scan the QR code with your phone (on the same Wi-Fi network).
+   Or right-click the icon to copy the address and the PIN, and type them on the phone.
 
-The first time, Windows may ask whether Node.js can access the network: allow it.
+The first time, Windows may ask whether LoL Remote can access the network: allow it.
 
 ### From source
 
 ```bat
 git clone https://github.com/lusqua/lol-remote
 cd lol-remote
-node server.js
+cargo run --release
 ```
 
-The address and PIN are printed in the terminal. For the tray icon, install [Rust](https://rustup.rs) and run `build.bat`.
+You need [Rust](https://rustup.rs). `build.bat` builds and copies `LoLRemote.exe` to the project folder.
 
 ## Configuration
 
-A `config.json` is created in the project folder on first run:
+A `config.json` is created next to `LoLRemote.exe` on first run:
 
 | Key | Default | What it is |
 |---|---|---|
@@ -67,7 +66,7 @@ A `config.json` is created in the project folder on first run:
 | `autoAccept` | `false` | Accept matches automatically |
 | `leaguePath` | empty | League folder, if it is not at `X:\Riot Games\League of Legends` |
 
-Restart the server after editing it.
+After editing it, choose **Restart server** in the tray menu.
 
 ## Security
 
@@ -84,13 +83,27 @@ Restart the server after editing it.
 
 ## Development
 
-```bat
-node server.js              :: server
-build.bat                   :: builds the tray app
-node scripts\make-icon.js   :: regenerates the icon
+```
+src/
+  main.rs          entry point
+  config.rs        config.json
+  logger.rs        server.log
+  lcu/             finding and talking to the League client
+  state.rs         the aggregated state the phone polls
+  automation.rs    what runs on its own on the PC (auto accept)
+  server/          web server: UI files, login, settings, LCU proxy
+  tray/            tray icon, menu and QR code window (plain Win32)
+ui/                the phone UI: plain HTML, CSS and JS, no build step
 ```
 
-There is no build step for the UI: edit `public/index.html` and reload the page. Pull requests are welcome.
+```bat
+cargo run                      :: tray app, debug build
+cargo run -- --headless        :: server only, no tray icon
+build.bat                      :: release build
+node scripts\make-icon.js      :: regenerates the icon (needs Node.js)
+```
+
+The UI is built into the .exe, but while a `ui` folder sits next to it (as it does with `cargo run`) those files are served instead: edit and reload the page. Writes to the client are logged to `server.log`. Pull requests are welcome.
 
 ## License
 
