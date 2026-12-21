@@ -85,9 +85,7 @@ fn check(dir: &Path, asked: bool) -> Outcome {
         return Outcome::Disabled;
     }
     let result = latest().and_then(|release| {
-        if !newer(&release.version, VERSION) {
-            return Ok(Outcome::UpToDate);
-        }
+        let Some(release) = release else { return Ok(Outcome::UpToDate) };
         log!("updating from {VERSION} to {}", release.version);
         install(&exe, &download(&release)?)?;
         log!("version {} installed: waiting to restart", release.version);
@@ -107,16 +105,20 @@ fn agent() -> Result<ureq::Agent, String> {
     Ok(ureq::AgentBuilder::new().tls_connector(Arc::new(tls)).timeout(Duration::from_secs(300)).user_agent(&format!("LoLRemote/{VERSION}")).build())
 }
 
-fn latest() -> Result<Release, String> {
+/// The latest release, when it is newer than this program.
+fn latest() -> Result<Option<Release>, String> {
     let body = agent()?.get(&latest_url()).set("Accept", "application/vnd.github+json").call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
     let json: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
     let version = json["tag_name"].as_str().ok_or("the latest release has no tag")?.trim_start_matches('v').to_string();
+    if !newer(&version, VERSION) {
+        return Ok(None);
+    }
     let asset = json["assets"].as_array().into_iter().flatten().find(|a| a["name"] == ASSET).ok_or(format!("release {version} has no {ASSET}"))?;
     let url = asset["browser_download_url"].as_str().unwrap_or_default().to_string();
     if !trusted(&url) {
         return Err(format!("unexpected download address: {url}"));
     }
-    Ok(Release { version, url, size: asset["size"].as_u64().unwrap_or(0) })
+    Ok(Some(Release { version, url, size: asset["size"].as_u64().unwrap_or(0) }))
 }
 
 fn download(release: &Release) -> Result<Vec<u8>, String> {
