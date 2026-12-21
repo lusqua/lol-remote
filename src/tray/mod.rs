@@ -1,5 +1,6 @@
 // The tray icon: green while the server runs, red when stopped.
-// Left click shows the QR code, right click the menu. Plain Win32.
+// Left click shows the QR code and the auto accept switch, right click the menu.
+// Plain Win32.
 mod qr_window;
 
 use std::cell::RefCell;
@@ -31,6 +32,7 @@ const ID_TOGGLE: usize = 5;
 const ID_RESTART: usize = 6;
 const ID_AUTOSTART: usize = 7;
 const ID_QUIT: usize = 8;
+const ID_AUTOACCEPT: usize = 9;
 
 struct App {
     dir: PathBuf,
@@ -50,6 +52,20 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 /// Address and PIN to show on the PC, while the server is running.
 fn pairing() -> Option<(String, String)> {
     with_app(|a| a.server.as_ref().map(|s| (s.url(), s.pin()))).flatten()
+}
+
+/// Whether auto accept is on, while the server is running.
+fn auto_accept() -> Option<bool> {
+    with_app(|a| a.server.as_ref().map(Server::auto_accept)).flatten()
+}
+
+fn set_auto_accept(on: bool) {
+    with_app(|a| {
+        if let Some(s) = &a.server {
+            s.set_auto_accept(on);
+        }
+    });
+    qr_window::refresh();
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -174,9 +190,9 @@ fn copy_text(hwnd: HWND, text: &str) {
 
 unsafe fn show_menu(hwnd: HWND) {
     // build the menu under a short borrow: TrackPopupMenu runs its own message loop
-    let Some(server) = with_app(|a| a.server.as_ref().map(|s| (s.url(), s.pin(), s.port()))) else { return };
+    let Some(server) = with_app(|a| a.server.as_ref().map(|s| (s.url(), s.pin(), s.port(), s.auto_accept()))) else { return };
     let running = server.is_some();
-    let (url, pin, port) = server.unwrap_or_default();
+    let (url, pin, port, accepting) = server.unwrap_or_default();
     let menu = CreatePopupMenu();
     let add = |flags: u32, id: usize, text: &str| {
         AppendMenuW(menu, flags, id, wide(text).as_ptr());
@@ -189,6 +205,7 @@ unsafe fn show_menu(hwnd: HWND) {
     add(MF_STRING | when_running, ID_PIN, &format!("Copy PIN: {pin}"));
     add(MF_STRING | when_running, ID_OPEN, "Open in browser");
     AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+    add(MF_STRING | when_running | if accepting { MF_CHECKED } else { 0 }, ID_AUTOACCEPT, "Accept matches automatically");
     add(MF_STRING, ID_TOGGLE, if running { "Stop server" } else { "Start server" });
     add(MF_STRING, ID_RESTART, "Restart server");
     let auto = autostart_on();
@@ -220,6 +237,7 @@ unsafe fn show_menu(hwnd: HWND) {
                 a.start()
             });
         }
+        ID_AUTOACCEPT => set_auto_accept(!accepting),
         ID_AUTOSTART => set_autostart(!auto),
         ID_QUIT => {
             DestroyWindow(hwnd);

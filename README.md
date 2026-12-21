@@ -7,7 +7,7 @@ Accept the match, ban, pick your champion, summoner spells and runes without sit
 
 Queue popped while you were away from the computer? LoL Remote is a tiny server that runs on your PC and opens a page in your phone's browser with everything champion select asks for.
 
-> **Project status:** early release (0.1). Works on Windows; some flows have seen little testing in real matches. If something breaks, please open an issue.
+> **Project status:** early release (0.2). Works on Windows; some flows have seen little testing in real matches. If something breaks, please open an issue.
 
 ## Features
 
@@ -17,7 +17,7 @@ Queue popped while you were away from the computer? LoL Remote is a tiny server 
 - **Swaps:** request, accept and decline position, pick order and champion swaps.
 - **Summoner spells:** change both spells.
 - **Runes:** switch pages, edit rune by rune, or apply the client's recommended runes for your champion in one tap.
-- **QR code:** click the tray icon and scan the code with your phone: it opens already signed in.
+- **QR code:** click the tray icon and scan the code with your phone: it opens already signed in. The same window has the auto accept switch.
 - **Tray icon:** green when running, red when stopped. Menu to copy the address and PIN, restart, and start with Windows.
 
 ## How it works

@@ -48,6 +48,15 @@ impl Ctx {
         self.state.get(&self.lcu, self.config().auto_accept)
     }
 
+    /// Turns auto accept on or off and remembers it in config.json.
+    pub fn set_auto_accept(&self, on: bool) {
+        let mut cfg = self.cfg.lock().unwrap_or_else(|e| e.into_inner());
+        cfg.auto_accept = on;
+        cfg.save(&self.dir);
+        drop(cfg);
+        self.state.invalidate();
+    }
+
     pub fn stopped(&self) -> bool {
         self.stop.load(Ordering::Relaxed)
     }
@@ -106,6 +115,14 @@ impl Server {
 
     pub fn pin(&self) -> String {
         self.ctx.config().pin
+    }
+
+    pub fn auto_accept(&self) -> bool {
+        self.ctx.config().auto_accept
+    }
+
+    pub fn set_auto_accept(&self, on: bool) {
+        self.ctx.set_auto_accept(on);
     }
 
     pub fn stop(self) {
@@ -171,13 +188,10 @@ fn settings(ctx: &Ctx, req: &mut Request) -> Reply {
         Ok(Err(e)) => return Reply::message(500, &e.to_string()),
         Err(e) => return Reply::message(500, e),
     };
-    let mut cfg = ctx.cfg.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(on) = body["autoAccept"].as_bool() {
-        cfg.auto_accept = on;
-        cfg.save(&ctx.dir);
-        ctx.state.invalidate();
+        ctx.set_auto_accept(on);
     }
-    Reply::json(200, &json!({ "autoAccept": cfg.auto_accept }))
+    Reply::json(200, &json!({ "autoAccept": ctx.config().auto_accept }))
 }
 
 fn header<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
