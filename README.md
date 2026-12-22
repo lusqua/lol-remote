@@ -40,8 +40,8 @@ Requirements: **Windows** and League of Legends installed.
 ### The easy way
 
 1. Download the zip from the [Releases](../../releases) page and extract it.
-2. Run `LoLRemote.exe`. The icon shows up next to the clock.
-3. Click the icon and scan the QR code with your phone (on the same Wi-Fi network).
+2. Run `LoLRemote.exe`. A window with a QR code opens, and an icon shows up next to the clock.
+3. Scan the QR code with your phone (on the same Wi-Fi network). Click the icon to see the window again.
    Or right-click the icon to copy the address and the PIN, and type them on the phone.
 
 The first time, Windows may ask whether LoL Remote can access the network: allow it.

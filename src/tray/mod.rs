@@ -1,5 +1,6 @@
 // The tray icon: green while the server runs, red when stopped.
-// Left click shows the QR code and the auto accept switch, right click the menu.
+// Left click shows the window (QR code and auto accept switch), right click the menu.
+// The window also opens when the program is started by hand.
 // Plain Win32.
 mod qr_window;
 
@@ -26,6 +27,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_UPDATE: u32 = WM_APP + 2; // lParam: Box<(Outcome, bool)> from the updater
 const TIMER_RESTART: usize = 2;
+const CLASS: &str = if cfg!(debug_assertions) { "LoLRemoteTrayDebug" } else { "LoLRemoteTray" };
 const MUTEX: &str = if cfg!(debug_assertions) { "LoLRemoteTraySingleInstanceDebug" } else { "LoLRemoteTraySingleInstance" };
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -199,7 +201,8 @@ fn autostart_on() -> bool {
 }
 fn set_autostart(on: bool) {
     if on {
-        let exe = env::current_exe().map(|p| format!("\"{}\"", p.display())).unwrap_or_default();
+        // --hidden: at sign-in, only the tray icon
+        let exe = env::current_exe().map(|p| format!("\"{}\" --hidden", p.display())).unwrap_or_default();
         reg(&["add", RUN_KEY, "/v", "LoLRemote", "/t", "REG_SZ", "/d", &exe, "/f"]);
     } else {
         reg(&["delete", RUN_KEY, "/v", "LoLRemote", "/f"]);
@@ -350,7 +353,12 @@ pub fn run(dir: PathBuf) {
             CloseHandle(mutex);
             tries -= 1;
             if tries == 0 {
-                msgbox("LoL Remote is already open: look for the icon next to the clock.");
+                // already open: have that one show its window
+                let running = FindWindowW(wide(CLASS).as_ptr(), ptr::null());
+                AllowSetForegroundWindow(ASFW_ANY);
+                if running.is_null() || PostMessageW(running, WM_TRAY, 0, WM_LBUTTONUP as LPARAM) == 0 {
+                    msgbox("LoL Remote is already open: look for the icon next to the clock.");
+                }
                 return;
             }
             std::thread::sleep(Duration::from_millis(200));
@@ -358,7 +366,7 @@ pub fn run(dir: PathBuf) {
         logger::init(&dir);
 
         let hinst = GetModuleHandleW(ptr::null());
-        let class = wide("LoLRemoteTray");
+        let class = wide(CLASS);
         let mut wc: WNDCLASSW = mem::zeroed();
         wc.lpfnWndProc = Some(wndproc);
         wc.hInstance = hinst;
@@ -393,6 +401,10 @@ pub fn run(dir: PathBuf) {
             app.tray(NIM_MODIFY, Some(&format!("Updated to version {}.", update::VERSION)));
         }
         APP.with(|a| *a.borrow_mut() = Some(app));
+        // started by hand: show the window; at sign-in or after an update, stay in the tray
+        if !after_update && !env::args().any(|a| a == "--hidden") {
+            qr_window::show();
+        }
 
         let mut msg: MSG = mem::zeroed();
         while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
